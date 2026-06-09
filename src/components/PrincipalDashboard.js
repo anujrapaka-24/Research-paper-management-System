@@ -18,7 +18,7 @@ export default function PrincipalDashboard() {
 const [papers, setPapers] = useState([]);
 const [selectedPaper, setSelectedPaper] = useState(null);
 // const [searchTerm, setSearchTerm] = useState("");
-
+const [notifCount, setNotifCount] = useState(0);
 const filteredPapers = papers.filter(paper => {
   if (!searchTerm.trim()) return true;
   const term = searchTerm.toLowerCase();
@@ -26,6 +26,7 @@ const filteredPapers = papers.filter(paper => {
          paper.facultyId?.fullName?.toLowerCase().includes(term) ||
          paper.facultyId?.userId?.toLowerCase().includes(term);
 });
+const [openRequestId, setOpenRequestId] = useState(null);
 
 const openPaperDetails = (paper) => setSelectedPaper(paper);
 const closePaperDetails = () => setSelectedPaper(null);
@@ -34,6 +35,15 @@ const closePaperDetails = () => setSelectedPaper(null);
   const [searchTerm, setSearchTerm] = useState('');
 const [startDate, setStartDate] = useState('');
 const [endDate, setEndDate] = useState('');
+
+useEffect(() => {
+  const userId = localStorage.getItem("userId");
+
+  fetch(`http://localhost:5000/api/auth/notifications/unread-count/${userId}`)
+    .then(res => res.json())
+    .then(data => setNotifCount(data.count))
+    .catch(err => console.error(err));
+}, []);
 
 const filteredPids = approvedPids.filter(doc => {
   // Filter by date range
@@ -175,10 +185,13 @@ useEffect(() => {
       }
     });
   };
+  const toggleRequest = (id) => {
+  setOpenRequestId(openRequestId === id ? null : id);
+};
 
   return (
     <>
-    <CustomNavbar />
+    {/* <CustomNavbar /> */}
     <div className="dashboard-container">
       {/* Sidebar */}
       <div className="sidebar">
@@ -188,13 +201,13 @@ useEffect(() => {
         </h3>
 
         <ul className="menu">
-          <li
+          {/* <li
   className={activeSection === 'notifications' ? 'active' : ''}
   onClick={() => setActiveSection('notifications')}
   style={{ cursor: 'pointer' }}
 >
   🔔 Notifications
-</li>
+</li> */}
           <li
             className={activeSection === 'uid-approval' ? 'active' : ''}
             onClick={() => setActiveSection('uid-approval')}
@@ -248,6 +261,44 @@ useEffect(() => {
 
       {/* Main Content */}
       <div className="main-content">
+            <div className="top-header">
+  <p className="welcome-text">
+    Welcome, Principal
+  </p>
+
+  <div className="right-section">
+
+    {/* 🔔 Notification */}
+    <button
+      className="notification-btn"
+      onClick={async () => {
+        setActiveSection("notifications");
+
+        const userId = localStorage.getItem("userId");
+
+        await fetch(`http://localhost:5000/api/auth/notifications/mark-read/${userId}`, {
+          method: "PUT"
+        });
+
+        setNotifCount(0);
+      }}
+    >
+      🔔
+      {notifCount > 0 && (
+        <span className="notif-badge">{notifCount}</span>
+      )}
+    </button>
+
+    {/* 👤 Profile Image */}
+    <img
+      src="/default-profile.png"
+      alt="Profile"
+      className="profile-small"
+      onClick={() => setActiveSection("profile")}
+    />
+  </div>
+</div>
+
         {activeSection === 'notifications' && (
   <NotificationsSection userId={localStorage.getItem("userId")} />
 )}
@@ -258,55 +309,134 @@ useEffect(() => {
               <p>No requests pending final approval.</p>
             ) : (
               requests.map(req => (
-                <div className="uid-request-card" key={req._id}>
-                  <h4>{req.paperTitle}</h4>
-                  <p><strong>Faculty Name:</strong> {req.facultyName}</p>
-                  <p><strong>Faculty ID:</strong> {req.facultyId}</p>
-                  <p><strong>Department:</strong> {req.department}</p>
-                  <p><strong>Type:</strong> {req.type}</p>
-                  <p><strong>Target:</strong> {req.target}</p>
-                  <p><strong>Abstract:</strong> {req.abstract}</p>
-                  <p><strong>Submitted On:</strong> {new Date(req.submittedAt).toLocaleDateString()}</p>
+  <div className="uid-request-card" key={req._id}>
 
-                  <div className="actions">
-                    <button className="accept" onClick={() => handleAction(req._id, 'accept')}>Accept</button>
+    {/* HEADER (Always visible) */}
+    <div className="uid-card-header">
+     <h4>{req.paperTitle}</h4>
 
-                    {rejectingId === req._id ? (
-                      <>
-                        <select
-                          className="reason-select"
-                          value={rejectReason}
-                          onChange={(e) => setRejectReason(e.target.value)}
-                        >
-                          <option value="">Select reason</option>
-                          {rejectionOptions.map((opt, i) => (
-                            <option key={i} value={opt}>{opt}</option>
-                          ))}
-                        </select>
+<p>
+  <strong>Faculty Name:</strong> {req.facultyName}
+</p>
 
-                        {rejectReason === 'Other' && (
-                          <input
-                            type="text"
-                            placeholder="Enter custom reason"
-                            className="custom-reason-input"
-                            value={customReason}
-                            onChange={(e) => setCustomReason(e.target.value)}
-                          />
-                        )}
+<p>
+  <strong>Faculty ID:</strong> {req.facultyId}
+</p>
+      <button
+        className="toggle-btn"
+        onClick={() => toggleRequest(req._id)}
+      >
+        {openRequestId === req._id ? "▲" : "▼"}
+      </button>
+    </div>
 
-                        <button className="confirm-reject" onClick={() => handleAction(req._id, 'reject')}>
-                          Confirm Reject
-                        </button>
-                        <button className="cancel-reject" onClick={handleCancelReject}>
-                          Cancel
-                        </button>
-                      </>
-                    ) : (
-                      <button className="reject" onClick={() => setRejectingId(req._id)}>Reject</button>
-                    )}
-                  </div>
-                </div>
-              ))
+    {/* COLLAPSIBLE CONTENT */}
+    {openRequestId === req._id && (
+      <div className="uid-card-body">
+        <p><strong>Faculty Name:</strong> {req.facultyName}</p>
+        <p><strong>Faculty ID:</strong> {req.facultyId}</p>
+        <p><strong>Department:</strong> {req.department}</p>
+        <p><strong>Type:</strong> {req.type}</p>
+        <p><strong>Target:</strong> {req.target}</p>
+        <p><strong>Abstract:</strong> {req.abstract}</p>
+        <p><strong>Submitted On:</strong> {new Date(req.submittedAt).toLocaleDateString()}</p>
+
+        <div className="actions">
+          <button className="accept" onClick={() => handleAction(req._id, 'accept')}>
+            Accept
+          </button>
+
+          {rejectingId === req._id ? (
+            <>
+              <select
+                className="reason-select"
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+              >
+                <option value="">Select reason</option>
+                {rejectionOptions.map((opt, i) => (
+                  <option key={i} value={opt}>{opt}</option>
+                ))}
+              </select>
+
+              {rejectReason === 'Other' && (
+                <input
+                  type="text"
+                  placeholder="Enter custom reason"
+                  className="custom-reason-input"
+                  value={customReason}
+                  onChange={(e) => setCustomReason(e.target.value)}
+                />
+              )}
+
+              <button className="confirm-reject" onClick={() => handleAction(req._id, 'reject')}>
+                Confirm Reject
+              </button>
+              <button className="cancel-reject" onClick={handleCancelReject}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button className="reject" onClick={() => setRejectingId(req._id)}>
+              Reject
+            </button>
+          )}
+        </div>
+      </div>
+    )}
+  </div>
+))
+              
+              // requests.map(req => (
+              //   <div className="uid-request-card" key={req._id}>
+              //     <h4>{req.paperTitle}</h4>
+              //     <p><strong>Faculty Name:</strong> {req.facultyName}</p>
+              //     <p><strong>Faculty ID:</strong> {req.facultyId}</p>
+              //     <p><strong>Department:</strong> {req.department}</p>
+              //     <p><strong>Type:</strong> {req.type}</p>
+              //     <p><strong>Target:</strong> {req.target}</p>
+              //     <p><strong>Abstract:</strong> {req.abstract}</p>
+              //     <p><strong>Submitted On:</strong> {new Date(req.submittedAt).toLocaleDateString()}</p>
+
+              //     <div className="actions">
+              //       <button className="accept" onClick={() => handleAction(req._id, 'accept')}>Accept</button>
+
+              //       {rejectingId === req._id ? (
+              //         <>
+              //           <select
+              //             className="reason-select"
+              //             value={rejectReason}
+              //             onChange={(e) => setRejectReason(e.target.value)}
+              //           >
+              //             <option value="">Select reason</option>
+              //             {rejectionOptions.map((opt, i) => (
+              //               <option key={i} value={opt}>{opt}</option>
+              //             ))}
+              //           </select>
+
+              //           {rejectReason === 'Other' && (
+              //             <input
+              //               type="text"
+              //               placeholder="Enter custom reason"
+              //               className="custom-reason-input"
+              //               value={customReason}
+              //               onChange={(e) => setCustomReason(e.target.value)}
+              //             />
+              //           )}
+
+              //           <button className="confirm-reject" onClick={() => handleAction(req._id, 'reject')}>
+              //             Confirm Reject
+              //           </button>
+              //           <button className="cancel-reject" onClick={handleCancelReject}>
+              //             Cancel
+              //           </button>
+              //         </>
+              //       ) : (
+              //         <button className="reject" onClick={() => setRejectingId(req._id)}>Reject</button>
+              //       )}
+              //     </div>
+              //   </div>
+              // ))
             )}
           </>
         )}
@@ -396,13 +526,12 @@ useEffect(() => {
 )}
 
         {activeSection === 'profile' && (
-          <div className="profile-view">
-            <h2>Profile Details</h2>
-            <p><strong>Name:</strong> {defaultProfile.name}</p>
-            <p><strong>Email:</strong> {defaultProfile.email}</p>
-            <p><strong>Phone:</strong> {defaultProfile.phone}</p>
-            
-          </div>
+          <div className="profile-card">
+  <h2>Profile Details</h2>
+  <p><strong>Name:</strong> {defaultProfile.name}</p>
+  <p><strong>Email:</strong> {defaultProfile.email}</p>
+  <p><strong>Phone:</strong> {defaultProfile.phone}</p>
+</div>
         )}
       </div>
     </div>
